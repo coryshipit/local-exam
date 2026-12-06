@@ -1,0 +1,25 @@
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
+
+# Operating system metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local handoff and discussion material; not part of the published tree
+/reference/
+
+# Python runtime artifacts for the intended local tool
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/

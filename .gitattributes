@@ -1,0 +1,124 @@
+# Default: normalize detected text files to LF
+* text=auto eol=lf
+
+# Define an explicit binary-file attribute:
+# do not normalize line endings, diff, or attempt text merges
+[attr]binaryfile -text -diff -merge
+
+# Documentation and configuration
+*.md          text eol=lf
+*.txt         text eol=lf
+*.rst         text eol=lf
+*.adoc        text eol=lf
+*.json        text eol=lf
+*.jsonc       text eol=lf
+*.yaml        text eol=lf
+*.yml         text eol=lf
+*.toml        text eol=lf
+*.xml         text eol=lf
+*.ini         text eol=lf
+*.properties  text eol=lf
+*.csv         text eol=lf
+*.tsv         text eol=lf
+*.svg         text eol=lf
+
+# Web source files
+*.html        text eol=lf
+*.htm         text eol=lf
+*.css         text eol=lf
+*.scss        text eol=lf
+*.sass        text eol=lf
+*.less        text eol=lf
+*.js          text eol=lf
+*.mjs         text eol=lf
+*.cjs         text eol=lf
+*.jsx         text eol=lf
+*.ts          text eol=lf
+*.tsx         text eol=lf
+*.vue         text eol=lf
+*.svelte      text eol=lf
+*.astro       text eol=lf
+*.graphql     text eol=lf
+*.gql         text eol=lf
+
+# Common programming languages
+*.py          text eol=lf
+*.rb          text eol=lf
+*.php         text eol=lf
+*.java        text eol=lf
+*.kt          text eol=lf
+*.kts         text eol=lf
+*.go          text eol=lf
+*.rs          text eol=lf
+*.c           text eol=lf
+*.h           text eol=lf
+*.cc          text eol=lf
+*.cpp         text eol=lf
+*.hpp         text eol=lf
+*.cs          text eol=lf
+*.swift       text eol=lf
+*.sql         text eol=lf
+
+# Cross-platform scripts
+*.sh          text eol=lf
+*.bash        text eol=lf
+*.zsh         text eol=lf
+*.fish        text eol=lf
+*.ps1         text eol=lf
+*.psm1        text eol=lf
+*.psd1        text eol=lf
+
+# Windows-only batch scripts
+*.bat         text eol=crlf
+*.cmd         text eol=crlf
+
+# Images
+*.png         binaryfile
+*.jpg         binaryfile
+*.jpeg        binaryfile
+*.gif         binaryfile
+*.webp        binaryfile
+*.avif        binaryfile
+*.ico         binaryfile
+*.bmp         binaryfile
+*.tif         binaryfile
+*.tiff        binaryfile
+*.psd         binaryfile
+
+# Audio and video
+*.wav         binaryfile
+*.mp3         binaryfile
+*.ogg         binaryfile
+*.opus        binaryfile
+*.m4a         binaryfile
+*.aac         binaryfile
+*.flac        binaryfile
+*.mp4         binaryfile
+*.webm        binaryfile
+*.mov         binaryfile
+
+# Fonts
+*.woff        binaryfile
+*.woff2       binaryfile
+*.ttf         binaryfile
+*.otf         binaryfile
+*.eot         binaryfile
+
+# Compiled files, archives, installers, and other binary artifacts
+*.wasm        binaryfile
+*.pdf         binaryfile
+*.zip         binaryfile
+*.7z          binaryfile
+*.rar         binaryfile
+*.gz          binaryfile
+*.bz2         binaryfile
+*.xz          binaryfile
+*.tar         binaryfile
+*.exe         binaryfile
+*.dll         binaryfile
+*.so          binaryfile
+*.dylib       binaryfile
+*.msi         binaryfile
+*.dmg         binaryfile
+*.pkg         binaryfile
+*.crx         binaryfile
