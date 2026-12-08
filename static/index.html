@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Local Exam · 本地测验</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div>
+      <span class="eyebrow">LOCAL EXAM / 本地测验</span>
+      <h1>本地四选一测验</h1>
+      <p id="batch">正在载入试卷…</p>
+    </div>
+    <div class="session-progress"><span id="progress">尚未开始</span></div>
+  </header>
+  <div id="savebar" role="status" aria-live="polite">
+    <span id="save">正在连接本地服务…</span>
+    <button id="retry" hidden>重试保存</button>
+    <button id="reload" hidden>重新载入并核对</button>
+  </div>
+  <main>
+    <section id="welcome" class="card" hidden>
+      <span class="eyebrow">准备就绪</span>
+      <h2>按自己的节奏，完成一次连续作答。</h2>
+      <p id="intro"></p>
+      <p>从点击开始、进入第一题到交卷，系统会记录总用时，并在交卷后显示。答题过程中不倒计时，也不自动交卷。刷新、关闭页面或服务不会暂停已开始的用时。考试过程中页面不显示标准答案；交卷后在本机显示对错和成绩。</p>
+      <button id="start" class="primary">开始答题</button>
+    </section>
+    <div id="exam" class="layout" hidden>
+      <section class="card question">
+        <div class="question-meta"><span id="position"></span><span>四选一</span></div>
+        <h2 id="stem"></h2>
+        <div id="options" role="radiogroup" aria-label="答案选项"></div>
+        <div class="question-tools">
+          <button id="clear">清除选择</button>
+          <label><input id="marked" type="checkbox"> 标记复查</label>
+        </div>
+        <details>
+          <summary>记录把握与思路（可选）</summary>
+          <label for="confidence">作答把握</label>
+          <select id="confidence">
+            <option>未提供</option>
+            <option>确定</option>
+            <option>犹豫</option>
+            <option>猜测</option>
+          </select>
+          <label for="note">备注</label>
+          <textarea id="note" maxlength="2000" rows="3" placeholder="仅记录思路，不影响作答"></textarea>
+        </details>
+        <nav>
+          <button id="prev">上一题</button>
+          <button id="next" class="primary">下一题</button>
+        </nav>
+      </section>
+      <aside class="card">
+        <h2>答题卡</h2>
+        <p class="legend">实心：已答 · ○：未答 · ★：复查</p>
+        <div id="numbers" class="numbers"></div>
+        <p id="counts"></p>
+        <button id="submit" class="primary submit">结束并交卷</button>
+        <p class="fine">每次更改均保存到本地服务。请确认上方显示“已保存”后离开。</p>
+      </aside>
+    </div>
+    <section id="done" class="card" hidden>
+      <span class="eyebrow">本机成绩</span>
+      <h2>已交卷</h2>
+      <p class="score-result">答对 <strong id="score">—</strong></p>
+      <p class="elapsed-result">总用时 <strong id="elapsed">—</strong></p>
+      <div id="results"></div>
+      <div id="files"></div>
+      <p id="copy-status" role="status" aria-live="polite" class="fine"></p>
+      <p class="fine">答卷文件保留在本机。服务约 5 分钟后自动关闭；关闭浏览器本身不会删除文件。</p>
+    </section>
+  </main>
+  <footer>只在本机运行 · 数据保存在你指定的目录 · 文件不加密，不是防作弊系统</footer>
+</body>
+</html>

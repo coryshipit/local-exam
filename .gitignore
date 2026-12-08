@@ -23,3 +23,6 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+
+# Local answer records; may contain scores and personal notes
+records/
