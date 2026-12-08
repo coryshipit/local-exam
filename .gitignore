@@ -14,7 +14,7 @@
 Thumbs.db
 Desktop.ini
 
-# Local handoff and discussion material; not part of the published tree
+# Local notes; not part of the published tree
 /reference/
 
 # Python runtime artifacts for the intended local tool

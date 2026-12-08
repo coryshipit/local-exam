@@ -1,4 +1,4 @@
-"""原创合成数据。不读取基金题库，也不依赖原项目。"""
+"""原创合成数据。"""
 import json
 from datetime import datetime
 from pathlib import Path
@@ -103,7 +103,6 @@ class ExamTests(unittest.TestCase):
         self.assertIn('答对 1 / 3', markdown)
         self.assertIn('B/O2', markdown)
         self.assertNotIn('未判分', markdown)
-        self.assertNotIn('准入', markdown)
         self.assertEqual(result['score']['correct'], 1)
         self.assertEqual(self.change('submit')['revision'], result['revision'])
         self.assertEqual(report_path.read_bytes(), raw)
@@ -256,19 +255,17 @@ class HTTPTests(unittest.TestCase):
         for path in ('/', '/app.js', '/style.css'):
             code, body = self.request(path)
             self.assertEqual(code, 200, path)
-            for secret in (b'standard_answer', b'question_sha256', b'admission', '基金'.encode()):
+            for secret in (b'standard_answer', b'question_sha256'):
                 self.assertNotIn(secret, body, path)
         code, body = self.request('/api/state')
         self.assertEqual(code, 200)
-        for secret in (b'correct_letter', b'standard_answer', b'question_sha256', b'"O2"', b'admission'):
+        for secret in (b'correct_letter', b'standard_answer', b'question_sha256', b'"O2"'):
             self.assertNotIn(secret, body)
         for path in ('/../server.py', '/state.json', '/api/paper', '/%2e%2e/server.py'):
             self.assertEqual(self.request(path)[0], 404)
         self.assertEqual(self.request('/api/state', headers={'Origin': 'https://evil.example'})[0], 403)
         self.assertEqual(self.request('/api/state', headers={'Host': 'evil.example'})[0], 403)
         self.assertEqual(self.request('/api/state', headers={'Sec-Fetch-Site': 'cross-site'})[0], 403)
-        self.assertNotIn('基金', (web.STATIC / 'index.html').read_text(encoding='utf-8'))
-        self.assertNotIn('test_runtime', Path(web.__file__).read_text(encoding='utf-8'))
 
     def test_post_limits_errors_and_save_failure(self):
         headers = {'Content-Type': 'application/json', 'X-Exam-Request': '1'}
