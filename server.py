@@ -1,4 +1,4 @@
-"""本机四选一测验。Python 3.9+，仅标准库，默认只监听本机。"""
+"""本机考试。Python 3.9+，仅标准库，默认只监听本机。"""
 import argparse
 import copy
 import hashlib
@@ -601,7 +601,7 @@ def main(argv=None):
         stopping = threading.Event()
         threading.Thread(target=retry_exports, daemon=True).start()
         print(
-            f'本地测验：http://127.0.0.1:{server.server_port}\n'
+            f'本地考试：http://127.0.0.1:{server.server_port}\n'
             f'Attempt：{exam.state["attempt_id"]}\n'
             f'数据：{exam.folder}\n'
             'Ctrl+C 关闭。关闭浏览器不会交卷，也不会停止服务。',
