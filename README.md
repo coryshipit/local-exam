@@ -6,6 +6,24 @@ Take a single-answer exam in your browser, on this computer. Each question has e
 
 Answer keys stay hidden while you are answering. That matters when someone else wrote the questions. If you wrote the JSON yourself, you have already seen the answers. After you submit, this computer shows which answers were right and your score.
 
+## Use the release package
+
+Download [local-exam-0.1.0.zip](https://github.com/coryshipit/local-exam/releases/download/v0.1.0/local-exam-0.1.0.zip) from the [v0.1.0 release](https://github.com/coryshipit/local-exam/releases/tag/v0.1.0), then unzip it. You need Python 3.9 or newer. No extra packages.
+
+The zip has two folders:
+
+- `run/`: start here. This is the folder you use.
+- `source/`: the full project, including tests and docs. You do not need it to run the exam.
+
+```bash
+cd local-exam-0.1.0/run
+python3 server.py --demo
+```
+
+Open <http://127.0.0.1:8765>. On Windows, if `python3` is not available, use `py -3 server.py --demo` or `python server.py --demo`.
+
+Answer records are written to `records/` inside the folder where you run the command. If you start from `run/`, they stay in `run/records/`.
+
 ## Get the code
 
 ```bash
@@ -118,6 +136,24 @@ MIT. See [LICENSE](LICENSE).
 在本机浏览器完成单选考试。每题正好四个选项，只能选一个。不需要账号、安装包或托管服务。
 
 考试过程中不显示标准答案。这在别人出题、你来答时有用。如果 JSON 是你自己写的，录入时已经看过答案。交卷后，这台电脑显示对错和成绩。
+
+### 使用安装包
+
+从 [v0.1.0 发布页](https://github.com/coryshipit/local-exam/releases/tag/v0.1.0) 下载 [local-exam-0.1.0.zip](https://github.com/coryshipit/local-exam/releases/download/v0.1.0/local-exam-0.1.0.zip)，然后解压。需要 Python 3.9 或更高版本，不必额外安装包。
+
+压缩包里有两个文件夹：
+
+- `run/`：从这里启动。这是实际使用的文件夹。
+- `source/`：完整项目，含测试和文档。只运行考试时不需要它。
+
+```bash
+cd local-exam-0.1.0/run
+python3 server.py --demo
+```
+
+打开 <http://127.0.0.1:8765>。Windows 上如果没有 `python3`，用 `py -3 server.py --demo` 或 `python server.py --demo`。
+
+作答记录写在你运行命令时所在目录的 `records/`。从 `run/` 启动时，记录就在 `run/records/`。
 
 ### 取得代码
 
