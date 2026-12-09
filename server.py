@@ -16,8 +16,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 try:
     import fcntl
-except ImportError:  # Windows 没有 fcntl；第一版不为此增加依赖。
+except ImportError:  # Windows 没有 fcntl，改用标准库 msvcrt。
     fcntl = None
+
+DIRECTORY_BUSY = '该数据目录已有服务运行，请使用原服务或另选目录'
 
 STATIC = Path(__file__).resolve().parent / 'static'
 MAX_BODY = 16384
@@ -177,10 +179,51 @@ def grade(state):
     return rows, score, unanswered
 
 
+def acquire_directory_lock(directory):
+    """锁住数据目录，避免两个服务同时写同一份答卷。不引入第三方包。"""
+    path = Path(directory) / '.server.lock'
+    if os.name == 'nt':
+        return _lock_windows(path)
+    if fcntl is None:
+        raise ValueError('当前系统没有可用的文件锁')
+    return _lock_posix(path)
+
+
+def _lock_posix(path):
+    handle = path.open('a')
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        raise ValueError(DIRECTORY_BUSY)
+    return handle
+
+
+def _lock_windows(path, locking=None, lock_mode=None):
+    if locking is None:
+        import msvcrt
+        locking = msvcrt.locking
+        lock_mode = msvcrt.LK_NBLCK
+    fd = os.open(path, os.O_RDWR | os.O_CREAT)
+    handle = os.fdopen(fd, 'r+b')
+    try:
+        handle.seek(0, os.SEEK_END)
+        if handle.tell() < 1:
+            handle.write(b'\0')
+            handle.flush()
+        handle.seek(0)
+        try:
+            locking(handle.fileno(), lock_mode, 1)
+        except OSError:
+            raise ValueError(DIRECTORY_BUSY)
+    except Exception:
+        handle.close()
+        raise
+    return handle
+
+
 class Exam:
     def __init__(self, paper_path, data_dir, new=False, attempt=None, clock=time.time):
-        if fcntl is None:
-            raise ValueError('当前系统没有可用的文件锁，第一版不支持 Windows')
         self.clock = clock
         self.lock = threading.RLock()
         self.paper_path = Path(paper_path).resolve()
@@ -188,12 +231,7 @@ class Exam:
         fingerprint = hashlib.sha256(raw).hexdigest()
         self.data_dir = Path(data_dir).resolve()
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.process_lock = (self.data_dir / '.server.lock').open('a')
-        try:
-            fcntl.flock(self.process_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            self.process_lock.close()
-            raise ValueError('该数据目录已有服务运行，请使用原服务或另选目录')
+        self.process_lock = acquire_directory_lock(self.data_dir)
         try:
             index = self.data_dir / ('latest-' + fingerprint + '.json')
             if attempt:
@@ -540,8 +578,6 @@ def main(argv=None):
     group.add_argument('--new-attempt', action='store_true', help='明确另开一轮，保留已有记录')
     group.add_argument('--attempt', help='恢复指定 attempt；否则恢复该卷最近一轮')
     args = parser.parse_args(argv)
-    if fcntl is None:
-        fail('当前系统没有可用的文件锁，第一版不支持 Windows')
     try:
         if args.demo:
             args.data_dir.mkdir(parents=True, exist_ok=True)

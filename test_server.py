@@ -217,6 +217,25 @@ class ExamTests(unittest.TestCase):
         self.assertEqual(dest.read_text(encoding='utf-8'), 'tampered')
         self.assertEqual(self.exam.state['status'], 'submitted')
 
+    def test_windows_lock_uses_stdlib_and_reports_busy(self):
+        path = self.root / 'windows.lock'
+        calls = []
+
+        def locking(fd, mode, nbytes):
+            calls.append((fd, mode, nbytes))
+            if len(calls) > 1:
+                raise OSError('locked')
+
+        first = web._lock_windows(path, locking=locking, lock_mode=2)
+        try:
+            self.assertGreaterEqual(path.stat().st_size, 1)
+            self.assertEqual(calls[0][1:], (2, 1))
+            with self.assertRaises(ValueError) as caught:
+                web._lock_windows(path, locking=locking, lock_mode=2)
+            self.assertIn('已有服务运行', str(caught.exception))
+        finally:
+            first.close()
+
     def test_single_process_and_changed_paper(self):
         with self.assertRaises(ValueError):
             web.Exam(self.paper, self.root / 'records', clock=lambda: self.now)

@@ -34,9 +34,9 @@
 
 ## Key Dependencies
 
-- 运行时只使用 Python 标准库。不为了框架、数据库、前端构建或 Windows 文件锁增加必须安装的第三方包。
+- 运行时只使用 Python 标准库。不为了框架、数据库、前端构建或文件锁增加必须安装的第三方包。
 - 本仓库没有第三方包。
-- 数据目录锁使用 `fcntl`。Windows 文件锁尚未适配，第一版不为此引入新依赖。
+- 数据目录锁在 macOS 和 Linux 上使用 `fcntl`，在 Windows 上使用标准库 `msvcrt`。不额外安装锁库。
 - 不使用账号、云端服务或前端 CDN。
 
 ## Data / API
@@ -78,4 +78,4 @@ python3 -m unittest test_server.py -v
 - 考试过程中，标准答案不得进入公共 API 或前端静态资源。
 - 仓库根目录的 `reference/` 只保留在本机，不进入版本控制。
 - 不提交密钥、真实答卷和个人信息。默认记录目录 `records/` 不进入版本控制。
-- 未适配 Windows 之前，不宣称支持 Windows。
+- 未在真实 Windows 电脑上跑过完整测验之前，不把 Windows 写成已经验收通过。

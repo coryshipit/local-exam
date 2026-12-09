@@ -4,7 +4,7 @@
 
 ## 运行
 
-需要本机已有 Python 3.9 或更高版本。目前支持 macOS 和 Linux。Windows 的文件锁尚未适配，第一版不能在 Windows 上启动。
+需要本机已有 Python 3.9 或更高版本。macOS、Linux 和 Windows 都可以启动，不需要额外安装。Windows 使用标准库文件锁，避免两个程序同时写同一份答卷。
 
 在项目目录运行：
 
