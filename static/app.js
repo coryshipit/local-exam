@@ -106,7 +106,7 @@ const COPY = {
     welcomeTitle: 'Take this exam at your own pace.',
     welcomeBody: 'Time is recorded from the moment you start until you submit, and shown after you submit. There is no countdown and no automatic submit. Refreshing, closing the page, or stopping the server does not pause time that has already started. Answer keys stay hidden during the exam. After you submit, this computer shows which answers were right and your score.',
     start: 'Start',
-    single: 'Multiple choice',
+    single: 'Single answer',
     optionsLabel: 'Answer choices',
     clear: 'Clear choice',
     mark: 'Mark for review',

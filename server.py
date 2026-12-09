@@ -1,6 +1,7 @@
 """本机考试。Python 3.9+，仅标准库，默认只监听本机。"""
 import argparse
 import copy
+import errno
 import hashlib
 import json
 import os
@@ -19,7 +20,7 @@ try:
 except ImportError:  # Windows 没有 fcntl，改用标准库 msvcrt。
     fcntl = None
 
-DIRECTORY_BUSY = '该数据目录已有服务运行，请使用原服务或另选目录'
+DIRECTORY_BUSY = '该数据目录已有服务运行，请使用原服务或另选目录 / A server is already using this record folder. Use that server, or choose another folder'
 
 STATIC = Path(__file__).resolve().parent / 'static'
 MAX_BODY = 16384
@@ -102,32 +103,74 @@ def demo_paper(lang='zh'):
     }
 
 
+def both(zh, en):
+    return f'{zh} / {en}'
+
+
+def question_error(index, zh, en):
+    return ValueError(both(f'第 {index} 题：{zh}', f'Question {index}: {en}'))
+
+
+def load_public_paper(raw):
+    if isinstance(raw, bytes):
+        try:
+            raw = raw.decode('utf-8')
+        except UnicodeDecodeError as exc:
+            raise ValueError(both(
+                '题目文件不是 UTF-8。请另存为 UTF-8 后再试',
+                'The question file is not UTF-8. Save it as UTF-8 and try again',
+            )) from exc
+    try:
+        paper = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(both(
+            f'JSON 格式无效：{exc.msg}，第 {exc.lineno} 行第 {exc.colno} 列',
+            f'Invalid JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}',
+        )) from exc
+    return normalize(paper)
+
+
 def normalize(paper):
-    """把用户试卷变成内部题卷。用户只提供标题、题干、四个选项和正确答案。"""
+    """把用户 JSON 变成内部题卷。用户只提供 title、stem、options 和 answer。"""
     if not isinstance(paper, dict):
-        raise ValueError('试卷须为 JSON 对象')
+        raise ValueError(both('试卷须为 JSON 对象', 'The question file must be a JSON object'))
+    if 'title' not in paper:
+        raise ValueError(both('缺少 title 字段', 'Missing title'))
     title = paper.get('title')
     if not isinstance(title, str) or not title.strip() or len(title.strip()) > 120:
-        raise ValueError('标题须为 1—120 个字符')
+        raise ValueError(both('title 须为 1—120 个字符', 'title must be 1–120 characters'))
+    if 'questions' not in paper:
+        raise ValueError(both('缺少 questions 字段', 'Missing questions'))
     questions = paper.get('questions')
     if not isinstance(questions, list) or not 1 <= len(questions) <= 500:
-        raise ValueError('题数须为 1—500')
+        raise ValueError(both('题数须为 1—500', 'A question file must contain 1–500 questions'))
     normalized = []
     for index, item in enumerate(questions, 1):
         if not isinstance(item, dict):
-            raise ValueError(f'第 {index} 题格式无效')
+            raise question_error(index, '格式无效', 'must be an object')
+        if 'stem' not in item:
+            raise question_error(index, '缺少 stem 字段。请使用 stem、options、answer，不要写成 question 或 choices',
+                                 'missing stem. Use stem, options, and answer, not question or choices')
         stem = item.get('stem')
+        if not isinstance(stem, str) or not stem.strip():
+            raise question_error(index, '题干为空', 'stem is empty')
+        if 'options' not in item:
+            raise question_error(index, '缺少 options 字段。它必须是四个选项文本，不要写成 choices',
+                                 'missing options. It must be four choice texts, not choices')
         options = item.get('options')
+        if (not isinstance(options, list) or len(options) != 4
+                or any(not isinstance(value, str) or not value.strip() for value in options)):
+            raise question_error(index, '须有正好四个非空选项',
+                                 'needs exactly four non-empty choices')
+        if 'answer' not in item:
+            raise question_error(index, '缺少 answer 字段。请填写 A、B、C 或 D，不要填写选项原文',
+                                 'missing answer. Use A, B, C, or D, not the choice text')
         answer = item.get('answer')
         if isinstance(answer, str):
             answer = answer.strip().upper()
-        if not isinstance(stem, str) or not stem.strip():
-            raise ValueError(f'第 {index} 题题干为空')
-        if (not isinstance(options, list) or len(options) != 4
-                or any(not isinstance(value, str) or not value.strip() for value in options)):
-            raise ValueError(f'第 {index} 题须有四个非空备选答案')
         if answer not in LETTERS:
-            raise ValueError(f'第 {index} 题正确答案须为 A、B、C 或 D')
+            raise question_error(index, 'answer 须为 A、B、C 或 D，不要填写选项原文',
+                                 'answer must be A, B, C, or D, not the choice text')
         option_map = dict(zip(OPTION_IDS, options))
         normalized.append({
             'number': index,
@@ -155,11 +198,11 @@ def render_text(paper):
 def ensure_internal(paper):
     questions = paper.get('questions') if isinstance(paper, dict) else None
     if paper.get('schema_version') != 1 or not isinstance(questions, list) or not questions:
-        raise ValueError('作答记录无法识别')
+        raise ValueError(both('作答记录无法识别', 'The saved attempt cannot be read'))
     for item in questions:
         if (item.get('correct_display_letter') not in LETTERS
                 or set(item.get('options', {})) != set(OPTION_IDS)):
-            raise ValueError('作答记录无法识别')
+            raise ValueError(both('作答记录无法识别', 'The saved attempt cannot be read'))
     return paper
 
 
@@ -268,7 +311,7 @@ def acquire_directory_lock(directory):
     if os.name == 'nt':
         return _lock_windows(path)
     if fcntl is None:
-        raise ValueError('当前系统没有可用的文件锁')
+        raise ValueError(both('当前系统没有可用的文件锁', 'This system has no usable file lock'))
     return _lock_posix(path)
 
 
@@ -319,12 +362,12 @@ class Exam:
             index = self.data_dir / ('latest-' + fingerprint + '.json')
             if attempt:
                 if not re.fullmatch(r'[0-9a-f]{32}', attempt):
-                    raise ValueError('attempt ID无效')
+                    raise ValueError(both('attempt ID 无效', 'The attempt ID is not valid'))
                 aid = attempt
             elif index.exists() and not new:
                 aid = json.loads(index.read_text(encoding='utf-8'))['attempt_id']
                 if not re.fullmatch(r'[0-9a-f]{32}', aid):
-                    raise ValueError('恢复索引无效')
+                    raise ValueError(both('恢复索引无效', 'The resume index is not valid'))
             else:
                 aid = uuid.uuid4().hex
             self.folder = self.data_dir / aid
@@ -332,12 +375,12 @@ class Exam:
             if self.state_path.exists():
                 self.state = json.loads(self.state_path.read_text(encoding='utf-8'))
                 if self.state['paper_sha256'] != fingerprint:
-                    raise ValueError('试卷文件已改变，禁止与旧作答关联')
+                    raise ValueError(both('题目文件已改变，不能与旧作答关联', 'The question file has changed, so it cannot be joined to the old attempt'))
                 ensure_internal(self.state['paper'])
             else:
                 if attempt:
-                    raise ValueError('指定attempt不存在')
-                paper = normalize(json.loads(raw))
+                    raise ValueError(both('指定的 attempt 不存在', 'That attempt does not exist'))
+                paper = load_public_paper(raw)
                 display = render_text(paper)
                 self.folder.mkdir()
                 now = self.clock()
@@ -396,7 +439,7 @@ class Exam:
             return
         text = render_text(current['paper'])
         if hashlib.sha256(text.encode()).hexdigest() != current['display_sha256']:
-            raise ValueError('试卷展示内容与记录不一致')
+            raise ValueError(both('试卷展示内容与记录不一致', 'The displayed paper does not match the saved record'))
         rows, score, unanswered = grade(current)
         filenames = current['export_filenames']
         report = {key: value for key, value in current.items() if key not in ('paper', 'responses')}
@@ -646,7 +689,7 @@ def install_shutdown_timer(server, delay=300):
 
 
 def fail(message):
-    print('启动失败：' + message, file=sys.stderr)
+    print('Failed to start / 启动失败: ' + message, file=sys.stderr)
     raise SystemExit(2)
 
 
@@ -675,25 +718,37 @@ class DemoSession:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description='Local single-answer exam. Each question has four choices. / 本机单选考试。每题四个选项。')
     source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument('--paper', type=Path, help='简单试卷 JSON：标题、题干、四个备选答案和正确答案')
-    source.add_argument('--demo', action='store_true', help='使用内置原创演示卷，无需自备文件')
-    parser.add_argument('--data-dir', type=Path, default=Path('records'), help='作答记录目录，默认 ./records')
-    parser.add_argument('--port', type=int, default=8765)
+    source.add_argument('--paper', type=Path, help='JSON question file, not a PDF or Word file / JSON 题目文件，不是 PDF 或 Word')
+    source.add_argument('--demo', action='store_true', help='Built-in practice quiz; no file needed / 使用内置演示卷，无需自备文件')
+    parser.add_argument('--data-dir', type=Path, default=Path('records'), help='Record folder, default ./records in the current directory / 作答记录目录，默认当前目录下的 ./records')
+    parser.add_argument('--port', type=int, default=8765, help='Default 8765 / 默认 8765')
     group = parser.add_mutually_exclusive_group()
-    group.add_argument('--new-attempt', action='store_true', help='明确另开一轮，保留已有记录')
-    group.add_argument('--attempt', help='恢复指定 attempt；否则恢复该卷最近一轮')
+    group.add_argument('--new-attempt', action='store_true', help='Start another round and keep the old one / 另开一轮，保留已有记录')
+    group.add_argument('--attempt', help='Resume this attempt ID; otherwise resume the latest round for this exact file / 恢复指定 attempt；否则恢复该文件最近一轮')
     args = parser.parse_args(argv)
     exam = None
     try:
-        server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+        if not args.demo:
+            load_public_paper(Path(args.paper).read_bytes())
+        try:
+            server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE:
+                raise ValueError(both(
+                    f'端口 {args.port} 已被占用。可改用 --port 8766',
+                    f'Port {args.port} is already in use. Try --port 8766',
+                )) from exc
+            raise
+        if not args.demo:
+            exam = Exam(args.paper, args.data_dir, new=args.new_attempt, attempt=args.attempt)
         server.daemon_threads = True
         if args.demo:
             server.exam = None
             server.demo_session = DemoSession(args.data_dir, args.new_attempt, args.attempt)
         else:
-            exam = Exam(args.paper, args.data_dir, new=args.new_attempt, attempt=args.attempt)
             server.exam = exam
         install_shutdown_timer(server)
 

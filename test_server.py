@@ -2,6 +2,7 @@
 import json
 from datetime import datetime
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import http.client
@@ -76,6 +77,33 @@ class ExamTests(unittest.TestCase):
             'title': '大小写',
             'questions': [{'stem': '题', 'options': ['1', '2', '3', '4'], 'answer': 'b'}],
         })['questions'][0]['correct_display_letter'], 'B')
+        with self.assertRaises(ValueError) as caught:
+            web.normalize({'title': '错字段', 'questions': [{'question': '题', 'choices': ['1', '2', '3', '4'], 'answer': 'A'}]})
+        message = str(caught.exception)
+        self.assertIn('missing stem', message)
+        self.assertNotIn('stem is empty', message)
+        self.assertIn('缺少 stem', message)
+        with self.assertRaises(ValueError) as count_error:
+            web.normalize({'title': '五选一', 'questions': [{'stem': '题', 'options': ['1', '2', '3', '4', '5'], 'answer': 'A'}]})
+        self.assertNotIn('A. prefix', str(count_error.exception))
+        self.assertIn('第 1 题：answer', str(web.question_error(1, 'answer 须为 A、B、C 或 D', 'answer must be A, B, C, or D')))
+        with self.assertRaises(ValueError) as encoding_error:
+            web.load_public_paper(b'\xff\xfe')
+        self.assertIn('UTF-8', str(encoding_error.exception))
+
+    def test_busy_port_does_not_create_attempt(self):
+        paper = self.root / 'valid.json'
+        paper.write_bytes(web.encode(web.demo_paper()))
+        data = self.root / 'busy-records'
+        held = socket.socket()
+        held.bind(('127.0.0.1', 0))
+        port = held.getsockname()[1]
+        try:
+            with self.assertRaises(SystemExit):
+                web.main(['--paper', str(paper), '--data-dir', str(data), '--port', str(port)])
+        finally:
+            held.close()
+        self.assertFalse(data.exists())
 
     def test_restart_save_score_and_immutable_export(self):
         self.change('start')

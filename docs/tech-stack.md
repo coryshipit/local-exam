@@ -59,7 +59,7 @@
 - 服务端错误返回代码，由页面显示对应语言的句子。
 - 交卷时的 Markdown 使用当时选择的语言。JSON 继续使用英文字段名。
 - 演示题按第一次打开时的语言生成。英文示例在 `examples/paper.en.json`。
-- GitHub 入口说明是英文 `README.md`，中文说明在 `README.zh.md`。`docs/` 继续用中文。
+- GitHub 入口说明是 `README.md`：默认显示英文，中文在同一文件后半部分。`docs/` 继续用中文。
 
 ## Development
 
