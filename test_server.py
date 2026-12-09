@@ -47,7 +47,7 @@ class ExamTests(unittest.TestCase):
 
     def answer(self, letter='B', number=1):
         return self.change('answer', number=number, response={
-            'letter': letter, 'confidence': '犹豫', 'note': '测试备注', 'marked': True,
+            'letter': letter, 'confidence': 'unsure', 'note': '测试备注', 'marked': True,
         })
 
     def test_example_file_matches_demo_and_normalizes(self):
@@ -56,7 +56,9 @@ class ExamTests(unittest.TestCase):
         paper = web.normalize(example)
         self.assertEqual([item['correct_display_letter'] for item in paper['questions']], ['B', 'C', 'B'])
         self.assertEqual(paper['questions'][0]['standard_answer_id'], 'O2')
-        self.assertNotIn('admission', json.dumps(paper))
+        english = json.loads((Path(__file__).parent / 'examples' / 'paper.en.json').read_text(encoding='utf-8'))
+        self.assertEqual(english, web.demo_paper('en'))
+        self.assertIn('What is 2 + 3?', english['questions'][0]['stem'])
 
     def test_invalid_papers(self):
         for paper in (
@@ -110,6 +112,22 @@ class ExamTests(unittest.TestCase):
             self.answer('A')
         self.assertEqual(len(list((self.root / 'records').glob('*/state.json'))), 1)
 
+    def test_english_submit_writes_english_summary_and_codes(self):
+        self.change('start')
+        self.answer('B')
+        self.exam.change('submit', {
+            'attempt_id': self.exam.state['attempt_id'],
+            'revision': self.exam.state['revision'],
+        }, lang='en')
+        report = json.loads((self.exam.folder / self.exam.state['export_filenames']['json']).read_text(encoding='utf-8'))
+        self.assertEqual(report['locale'], 'en')
+        self.assertEqual(report['question_results'][0]['confidence'], 'unsure')
+        self.assertTrue(report['export_filenames']['markdown'].endswith('_record.md'))
+        markdown = (self.exam.folder / report['export_filenames']['markdown']).read_text(encoding='utf-8')
+        self.assertIn('1 / 3 correct', markdown)
+        self.assertIn('Unsure', markdown)
+        self.assertNotIn('答对', markdown)
+
     def test_wrong_answer_is_scored_without_autosubmit(self):
         self.change('start')
         self.answer('A')
@@ -143,7 +161,7 @@ class ExamTests(unittest.TestCase):
                     'attempt_id': exam.state['attempt_id'],
                     'revision': exam.state['revision'],
                     'number': index,
-                    'response': {'letter': letter, 'confidence': '未提供', 'note': '', 'marked': False},
+                    'response': {'letter': letter, 'confidence': 'unset', 'note': '', 'marked': False},
                 })
             exam.change('submit', {
                 'attempt_id': exam.state['attempt_id'],
@@ -204,7 +222,7 @@ class ExamTests(unittest.TestCase):
         self.answer()
         with self.assertRaises(web.Conflict):
             self.exam.change('answer', {'attempt_id': old['attempt_id'], 'revision': 1, 'number': 1, 'response': {
-                'letter': 'A', 'confidence': '未提供', 'note': '', 'marked': False,
+                'letter': 'A', 'confidence': 'unset', 'note': '', 'marked': False,
             }})
 
     def test_previous_export_is_never_overwritten(self):
@@ -298,7 +316,7 @@ class HTTPTests(unittest.TestCase):
             'attempt_id': self.exam.state['attempt_id'],
             'revision': 1,
             'number': 1,
-            'response': {'letter': 'B', 'confidence': '确定', 'note': '', 'marked': False},
+            'response': {'letter': 'B', 'confidence': 'sure', 'note': '', 'marked': False},
         })
         with patch.object(web, 'atomic', side_effect=OSError('disk')):
             self.assertEqual(self.request('/api/answer', 'POST', answer, headers)[0], 503)

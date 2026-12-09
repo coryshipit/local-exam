@@ -25,7 +25,8 @@ STATIC = Path(__file__).resolve().parent / 'static'
 MAX_BODY = 16384
 LETTERS = 'ABCD'
 OPTION_IDS = ('O1', 'O2', 'O3', 'O4')
-CONFIDENCE = ('未提供', '确定', '犹豫', '猜测')
+CONFIDENCE = ('unset', 'sure', 'unsure', 'guess')
+LEGACY_CONFIDENCE = {'未提供': 'unset', '确定': 'sure', '犹豫': 'unsure', '猜测': 'guess'}
 
 
 class Conflict(Exception):
@@ -71,7 +72,26 @@ def question_fingerprint(stem, options, answer):
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-def demo_paper():
+def normalize_lang(value):
+    return 'en' if str(value or '').lower().startswith('en') else 'zh'
+
+
+def confidence_code(value):
+    if value in CONFIDENCE:
+        return value
+    return LEGACY_CONFIDENCE.get(value)
+
+
+def demo_paper(lang='zh'):
+    if normalize_lang(lang) == 'en':
+        return {
+            'title': 'Practice quiz',
+            'questions': [
+                {'stem': 'What is 2 + 3?', 'options': ['4', '5', '6', '7'], 'answer': 'B'},
+                {'stem': 'How many days are in a week?', 'options': ['5', '6', '7', '8'], 'answer': 'C'},
+                {'stem': 'Which number is the largest?', 'options': ['2', '9', '3', '1'], 'answer': 'B'},
+            ],
+        }
     return {
         'title': '原创演示',
         'questions': [
@@ -143,6 +163,69 @@ def ensure_internal(paper):
     return paper
 
 
+EXPORT_TEXT = {
+    'zh': {
+        'title': '# 作答记录',
+        'paper': '标题',
+        'started': '开始',
+        'submitted': '交卷',
+        'elapsed': '用时',
+        'seconds': '秒',
+        'method': '交卷方式',
+        'score': '成绩：答对 {correct} / {total}；未答 {unanswered}',
+        'files': '完整题面、选项映射、标准答案和备注以同目录 {name} 为准。',
+        'header': '| 题号 | 题目ID | 你的答案 | 正确答案 | 结果 | 把握 | 复查 |',
+        'blank': '未答',
+        'yes': '是',
+        'no': '否',
+        'outcome': {'correct': '正确', 'incorrect': '错误', 'unanswered': '未答'},
+        'confidence': {'unset': '未提供', 'sure': '确定', 'unsure': '犹豫', 'guess': '猜测'},
+    },
+    'en': {
+        'title': '# Answer record',
+        'paper': 'Title',
+        'started': 'Started',
+        'submitted': 'Submitted',
+        'elapsed': 'Time',
+        'seconds': 'seconds',
+        'method': 'Submit reason',
+        'score': 'Score: {correct} / {total} correct; unanswered {unanswered}',
+        'files': 'The full paper, option mapping, answer key, and notes are in {name} in this folder.',
+        'header': '| No. | Question ID | Your answer | Correct answer | Result | Confidence | Review |',
+        'blank': 'Unanswered',
+        'yes': 'Yes',
+        'no': 'No',
+        'outcome': {'correct': 'Correct', 'incorrect': 'Incorrect', 'unanswered': 'Unanswered'},
+        'confidence': {'unset': 'Not set', 'sure': 'Sure', 'unsure': 'Unsure', 'guess': 'Guess'},
+    },
+}
+
+
+def markdown_report(current, rows, score, json_name):
+    labels = EXPORT_TEXT[normalize_lang(current.get('locale'))]
+    return [
+        labels['title'],
+        '',
+        f"- {labels['paper']}：{current['title']}" if normalize_lang(current.get('locale')) == 'zh'
+        else f"- {labels['paper']}: {current['title']}",
+        f"- Attempt：{current['attempt_id']}" if normalize_lang(current.get('locale')) == 'zh'
+        else f"- Attempt: {current['attempt_id']}",
+        f"- 试卷 SHA256：{current['paper_sha256']}" if normalize_lang(current.get('locale')) == 'zh'
+        else f"- Paper SHA256: {current['paper_sha256']}",
+        f"- {labels['started']}：{current['started_at']}；{labels['submitted']}：{current['submitted_at']}"
+        if normalize_lang(current.get('locale')) == 'zh'
+        else f"- {labels['started']}: {current['started_at']}; {labels['submitted']}: {current['submitted_at']}",
+        f"- {labels['elapsed']}：{current['elapsed_seconds']:.1f}{labels['seconds']}；{labels['method']}：{current['submission_reason']}"
+        if normalize_lang(current.get('locale')) == 'zh'
+        else f"- {labels['elapsed']}: {current['elapsed_seconds']:.1f} {labels['seconds']}; {labels['method']}: {current['submission_reason']}",
+        '- ' + labels['score'].format(**score),
+        '- ' + labels['files'].format(name=json_name),
+        '',
+        labels['header'],
+        '| --- | --- | --- | --- | --- | --- | --- |',
+    ]
+
+
 def grade(state):
     rows = []
     correct = incorrect = 0
@@ -164,7 +247,7 @@ def grade(state):
             **question,
             'user_answer_letter': letter,
             'user_answer_id': option_id,
-            'confidence': response.get('confidence', '未提供'),
+            'confidence': confidence_code(response.get('confidence')) or 'unset',
             'note': response.get('note', ''),
             'marked': response.get('marked', False),
             'last_saved_at': response.get('saved_at'),
@@ -285,14 +368,17 @@ class Exam:
         atomic(self.state_path, encode(state))
         self.state = state
 
-    def finish(self, reason):
+    def finish(self, reason, lang='zh'):
         current = copy.deepcopy(self.state)
         end = self.clock()
         local_end = datetime.fromtimestamp(end).astimezone()
+        locale = normalize_lang(lang)
         stem = f"{local_end:%Y%m%d-%H%M%S}_{slug(current['title'])}_{current['attempt_id'][:8]}"
-        filenames = {'json': stem + '_答卷.json', 'markdown': stem + '_作答记录.md'}
+        suffix = ('_answers.json', '_record.md') if locale == 'en' else ('_答卷.json', '_作答记录.md')
+        filenames = {'json': stem + suffix[0], 'markdown': stem + suffix[1]}
         current.update(
             status='submitted',
+            locale=locale,
             submitted_at=stamp(end),
             submitted_epoch=end,
             submission_reason=reason,
@@ -324,33 +410,21 @@ class Exam:
                 for row in rows
             },
         )
-        lines = [
-            '# 作答记录',
-            '',
-            f"- 标题：{current['title']}",
-            f"- Attempt：{current['attempt_id']}",
-            f"- 试卷 SHA256：{current['paper_sha256']}",
-            f"- 开始：{current['started_at']}；交卷：{current['submitted_at']}",
-            f"- 用时：{current['elapsed_seconds']:.1f}秒；交卷方式：{current['submission_reason']}",
-            f"- 成绩：答对 {score['correct']} / {score['total']}；未答 {score['unanswered']}",
-            f"- 完整题面、选项映射、标准答案和备注以同目录 {filenames['json']} 为准。",
-            '',
-            '| 题号 | 题目ID | 你的答案 | 正确答案 | 结果 | 把握 | 复查 |',
-            '| --- | --- | --- | --- | --- | --- | --- |',
-        ]
+        lines = markdown_report(current, rows, score, filenames['json'])
 
         def safe(value):
             return str(value).replace('|', '\\|').replace('\n', ' ').replace('\r', ' ')
 
-        outcome_text = {'correct': '正确', 'incorrect': '错误', 'unanswered': '未答'}
+        locale = normalize_lang(current.get('locale'))
+        labels = EXPORT_TEXT[locale]
         for row in rows:
-            yours = row['user_answer_letter'] or '未答'
+            yours = row['user_answer_letter'] or labels['blank']
             yours_id = row['user_answer_id'] or '—'
             lines.append('| ' + ' | '.join(safe(value) for value in (
                 row['number'], row['question_id'], f"{yours}/{yours_id}",
                 f"{row['correct_display_letter']}/{row['standard_answer_id']}",
-                outcome_text[row['outcome']], row['confidence'],
-                '是' if row['marked'] else '否')) + ' |')
+                labels['outcome'][row['outcome']], labels['confidence'][row['confidence']],
+                labels['yes'] if row['marked'] else labels['no'])) + ' |')
         for name, data in (
             (filenames['json'], encode(report)),
             (filenames['markdown'], ('\n'.join(lines) + '\n').encode()),
@@ -408,44 +482,48 @@ class Exam:
                 payload['score'] = score
             return payload
 
-    def change(self, operation, body):
+    def change(self, operation, body, lang='zh'):
         with self.lock:
             if body.get('attempt_id') != self.state['attempt_id']:
-                raise Conflict('当前考试已改变，请刷新核对')
+                raise Conflict('conflict_changed')
             if self.state['status'] == 'submitted':
                 if operation != 'submit':
-                    raise Conflict('已交卷，禁止修改；请刷新查看提交状态')
+                    raise Conflict('conflict_submitted')
                 return self.view()
             if type(body.get('revision')) is not int or body['revision'] != self.state['revision']:
-                raise Conflict('版本冲突：其他标签页已保存；本次修改未保存，请重新载入后核对')
+                raise Conflict('conflict_revision')
             current = copy.deepcopy(self.state)
             now = self.clock()
             if operation == 'start':
                 if current['status'] != 'ready':
-                    raise Conflict('考试已开始，请重新载入')
+                    raise Conflict('conflict_started')
                 current.update(status='in_progress', started_epoch=now, started_at=stamp(now))
             elif operation == 'answer':
                 if current['status'] != 'in_progress':
-                    raise ValueError('请先开始考试')
+                    raise ValueError('not_started')
                 number = body.get('number')
                 if type(number) is not int or not 1 <= number <= len(current['paper']['questions']):
-                    raise ValueError('题号无效')
+                    raise ValueError('bad_number')
                 response = body.get('response')
                 if not isinstance(response, dict) or set(response) != {'letter', 'confidence', 'note', 'marked'}:
-                    raise ValueError('作答字段无效')
-                if response['letter'] not in [None, *LETTERS] or response['confidence'] not in CONFIDENCE:
-                    raise ValueError('答案或把握程度无效')
+                    raise ValueError('bad_response')
+                code = confidence_code(response.get('confidence'))
+                if response['letter'] not in [None, *LETTERS] or not code:
+                    raise ValueError('bad_answer')
                 if (type(response['marked']) is not bool or not isinstance(response['note'], str)
                         or len(response['note']) > 2000):
-                    raise ValueError('复查标记或备注无效（备注最多2000字）')
-                current['responses'][str(number)] = {**response, 'saved_at': stamp(now)}
+                    raise ValueError('bad_note')
+                current['responses'][str(number)] = {
+                    'letter': response['letter'], 'confidence': code,
+                    'note': response['note'], 'marked': response['marked'], 'saved_at': stamp(now),
+                }
             elif operation == 'submit':
                 if current['status'] != 'in_progress':
-                    raise ValueError('尚未开始考试')
-                self.finish('manual')
+                    raise ValueError('not_started')
+                self.finish('manual', lang)
                 return self.view()
             else:
-                raise ValueError('未知操作')
+                raise ValueError('unknown_operation')
             current['revision'] += 1
             self.commit(current)
             return self.view()
@@ -477,42 +555,42 @@ class Handler(BaseHTTPRequestHandler):
         host = self.headers.get('Host')
         port = self.server.server_port
         if host not in (f'127.0.0.1:{port}', f'localhost:{port}'):
-            raise PermissionError('拒绝非本机Host')
+            raise PermissionError('bad_host')
         origin = self.headers.get('Origin')
         if origin and origin != 'http://' + host:
-            raise PermissionError('拒绝跨来源请求')
+            raise PermissionError('bad_origin')
         if self.headers.get('Sec-Fetch-Site') == 'cross-site':
-            raise PermissionError('拒绝跨站请求')
+            raise PermissionError('cross_site')
         if post and (self.headers.get('X-Exam-Request') != '1'
                      or self.headers.get('Content-Type') != 'application/json'):
-            raise PermissionError('仅接受本地页面JSON请求')
+            raise PermissionError('bad_request')
 
     def dispatch(self, post=False):
         try:
             self.guarded(post)
             if post:
                 if self.headers.get('Transfer-Encoding'):
-                    raise ValueError('不支持流式请求体')
+                    raise ValueError('unsupported_body')
                 size = int(self.headers.get('Content-Length', '0'))
                 if not 0 < size <= MAX_BODY:
-                    self.reply(413, {'error': '请求体过大或为空'})
+                    self.reply(413, {'error': 'body_too_large'})
                     return
                 self.connection.settimeout(5)
                 body = json.loads(self.rfile.read(size))
                 if not isinstance(body, dict):
-                    raise ValueError('请求须为JSON对象')
+                    raise ValueError('bad_json')
                 operation = {'/api/start': 'start', '/api/answer': 'answer', '/api/submit': 'submit'}.get(self.path)
                 if not operation:
-                    self.reply(404, {'error': '路径不存在'})
+                    self.reply(404, {'error': 'not_found'})
                     return
-                result = self.server.exam.change(operation, body)
+                result = self.current_exam().change(operation, body, self.headers.get('X-Exam-Lang'))
                 self.reply(200, result)
                 if operation == 'submit' and result['status'] == 'submitted':
                     schedule = getattr(self.server, 'schedule_shutdown', None)
                     if schedule:
                         schedule()
             elif self.path == '/api/state':
-                result = self.server.exam.view()
+                result = self.current_exam().view()
                 self.reply(200, result)
                 if result['status'] == 'submitted':
                     schedule = getattr(self.server, 'schedule_shutdown', None)
@@ -526,7 +604,7 @@ class Handler(BaseHTTPRequestHandler):
                 }[self.path]
                 self.reply(200, (STATIC / name).read_bytes(), mime)
             else:
-                self.reply(404, {'error': '路径不存在'})
+                self.reply(404, {'error': 'not_found'})
         except Conflict as exc:
             self.reply(409, {'error': str(exc)})
         except PermissionError as exc:
@@ -534,8 +612,13 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
             self.reply(400, {'error': str(exc)})
         except OSError as exc:
-            print('请求保存／读取失败：', exc, flush=True)
-            self.reply(503, {'error': '磁盘保存或导出失败，尚未确认保存。请保留页面并重试；检查服务终端与磁盘权限。'})
+            print('保存或导出失败 / Save or export failed:', exc, flush=True)
+            self.reply(503, {'error': 'save_failed'})
+
+    def current_exam(self):
+        if getattr(self.server, 'exam', None) is not None:
+            return self.server.exam
+        return self.server.demo_session.open(self.headers.get('X-Exam-Lang'))
 
     def do_GET(self):
         self.dispatch()
@@ -567,6 +650,30 @@ def fail(message):
     raise SystemExit(2)
 
 
+class DemoSession:
+    def __init__(self, data_dir, new=False, attempt=None):
+        self.data_dir = Path(data_dir)
+        self.new = new
+        self.attempt = attempt
+        self.exam = None
+        self._lock = threading.Lock()
+
+    def open(self, lang):
+        with self._lock:
+            if self.exam is None:
+                self.data_dir.mkdir(parents=True, exist_ok=True)
+                paper = self.data_dir / 'demo-paper.json'
+                if not paper.exists():
+                    atomic(paper, encode(demo_paper(lang)))
+                self.exam = Exam(paper, self.data_dir, new=self.new, attempt=self.attempt)
+                print(
+                    f'Attempt / 本轮：{self.exam.state["attempt_id"]}\n'
+                    f'Data / 数据：{self.exam.folder}',
+                    flush=True,
+                )
+            return self.exam
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
@@ -578,32 +685,35 @@ def main(argv=None):
     group.add_argument('--new-attempt', action='store_true', help='明确另开一轮，保留已有记录')
     group.add_argument('--attempt', help='恢复指定 attempt；否则恢复该卷最近一轮')
     args = parser.parse_args(argv)
+    exam = None
     try:
-        if args.demo:
-            args.data_dir.mkdir(parents=True, exist_ok=True)
-            args.paper = args.data_dir / 'demo-paper.json'
-            if not args.paper.exists():
-                atomic(args.paper, encode(demo_paper()))
-        exam = Exam(args.paper, args.data_dir, new=args.new_attempt, attempt=args.attempt)
         server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
         server.daemon_threads = True
-        server.exam = exam
+        if args.demo:
+            server.exam = None
+            server.demo_session = DemoSession(args.data_dir, args.new_attempt, args.attempt)
+        else:
+            exam = Exam(args.paper, args.data_dir, new=args.new_attempt, attempt=args.attempt)
+            server.exam = exam
         install_shutdown_timer(server)
 
         def retry_exports():
             while not stopping.wait(0.5):
+                current = server.exam or getattr(server, 'demo_session', None) and server.demo_session.exam
+                if current is None:
+                    continue
                 try:
-                    with exam.lock:
-                        exam.export()
+                    with current.lock:
+                        current.export()
                 except OSError as exc:
-                    print('保存／导出失败，将重试：', exc, flush=True)
+                    print('Save or export failed / 保存或导出失败：', exc, flush=True)
 
         stopping = threading.Event()
         threading.Thread(target=retry_exports, daemon=True).start()
         print(
-            f'本地考试：http://127.0.0.1:{server.server_port}\n'
-            f'Attempt：{exam.state["attempt_id"]}\n'
-            f'数据：{exam.folder}\n'
+            f'Local Exam / 本地考试：http://127.0.0.1:{server.server_port}\n'
+            + (f'Attempt / 本轮：{exam.state["attempt_id"]}\nData / 数据：{exam.folder}\n' if exam else '')
+            + 'Ctrl+C stops the server. Closing the browser does not submit or stop it.\n'
             'Ctrl+C 关闭。关闭浏览器不会交卷，也不会停止服务。',
             flush=True,
         )
@@ -614,7 +724,9 @@ def main(argv=None):
         finally:
             stopping.set()
             server.server_close()
-            exam.process_lock.close()
+            current = server.exam or getattr(server, 'demo_session', None) and server.demo_session.exam
+            if current is not None:
+                current.process_lock.close()
     except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
         fail(str(exc))
 

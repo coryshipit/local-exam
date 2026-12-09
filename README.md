@@ -1,45 +1,55 @@
 # Local Exam
 
-在本机浏览器完成考试。每题四个选项。不需要账号、安装包或网络服务。考试过程中页面看不到标准答案；交卷后在本机显示对错和成绩。
+[中文说明](README.zh.md)
 
-## 运行
+Take an exam in your browser on this computer. Each question has four choices. No account, installer, or network service is required. Answer keys stay hidden during the exam. After you submit, this computer shows which answers were right and your score.
 
-需要本机已有 Python 3.9 或更高版本。macOS、Linux 和 Windows 都可以启动，不需要额外安装。Windows 使用标准库文件锁，避免两个程序同时写同一份答卷。
+## Run
 
-在项目目录运行：
+You need Python 3.9 or newer. macOS, Linux, and Windows can all start it, with no extra packages. Windows uses the standard-library file lock so two programs cannot write the same answer record.
+
+From the project directory:
 
 ```bash
 python3 server.py --demo
 ```
 
-打开 <http://127.0.0.1:8765>，点击「开始答题」。演示卷是三道原创题，不需要自己准备文件。端口被占用时加 `--port 8766`。
+Open <http://127.0.0.1:8765> and click Start. The practice quiz has three original questions, so you do not need a file. If the port is busy, add `--port 8766`.
 
-使用自己的试卷：
+The practice quiz is created in the language selected on the first visit. Later visits keep that paper. Switching language changes the page text, not the questions.
+
+Use your own paper:
 
 ```bash
-python3 server.py --paper examples/paper.json
+python3 server.py --paper examples/paper.en.json
 ```
 
-作答记录默认写到当前目录的 `records/`。这个目录已从 Git 忽略。换位置：
+Answer records go to `records/` in the current directory. That folder is ignored by Git. To use another folder:
 
 ```bash
 python3 server.py --paper questions.json --data-dir /path/to/records
 ```
 
-同一份试卷再次启动会恢复最近一轮。另开一轮用 `--new-attempt`。恢复指定一轮用 `--attempt <ID>`。启动时终端会打印 attempt ID。
+Starting again with the same paper resumes the latest attempt. `--new-attempt` starts another round and keeps the old one. `--attempt <ID>` resumes a specific round. The terminal prints the attempt ID.
 
-Ctrl+C 关闭服务。关闭浏览器不会交卷，也不会停止服务。交卷并成功导出后，服务大约五分钟自动退出，答卷文件保留。
+Ctrl+C stops the server. Closing the browser does not submit and does not stop the server. After a successful submit and export, the server exits in about five minutes. The answer files remain.
 
-## 试卷格式
+## Language
 
-用 UTF-8 JSON 写标题、题干、四个备选答案和正确答案。选项顺序就是 A、B、C、D。题号、题目标识、指纹和选项映射由程序生成，不用手写。
+The page has 中文 / English. The choice is saved in this browser. If you have not chosen, it follows the browser language, and uses English when that language is not Chinese.
+
+Only the interface is translated. Question text, choices, and notes stay as written. Saved confidence values use stable codes (`unset`, `sure`, `unsure`, `guess`). The Markdown summary is written in the language selected when you submit. JSON field names stay in English.
+
+## Paper format
+
+Write a UTF-8 JSON file with a title, a stem, four choices, and the correct answer. Choice order is A, B, C, D. The program assigns question numbers, IDs, fingerprints, and option mapping.
 
 ```json
 {
-  "title": "一次小测验",
+  "title": "A short quiz",
   "questions": [
     {
-      "stem": "2＋3等于多少？",
+      "stem": "What is 2 + 3?",
       "options": ["4", "5", "6", "7"],
       "answer": "B"
     }
@@ -47,34 +57,34 @@ Ctrl+C 关闭服务。关闭浏览器不会交卷，也不会停止服务。交�
 }
 ```
 
-一份卷可以有 1 到 500 题。每题必须正好四个非空备选答案，`answer` 为 A、B、C 或 D。不支持多选、图片或复杂排版。
+A paper can contain 1 to 500 questions. Each question needs exactly four non-empty choices, and `answer` must be A, B, C, or D. Multiple selection, images, and complex layout are not supported.
 
-可复制的例子在 `examples/paper.json`。
+Copyable examples: `examples/paper.en.json` and `examples/paper.json`.
 
-## 作答时会发生什么
+## While you are answering
 
-- 可以选择答案、标记复查，并可选填写把握程度和备注。
-- 每次更改都会发给本机服务。只有服务确认后，页面才显示已保存。
-- 保存失败可以重试。刷新会丢失尚未保存的页面修改。
-- 多个标签页同时修改时，旧版本不能覆盖新版本。
-- 还有未保存的修改时不能交卷。交卷前会提示未答题。
-- 交卷后答案锁定。重复交卷不会另写一份记录。
-- 导出 JSON 答卷和 Markdown 摘要。导出失败时，再次交卷或重新打开已交卷记录会补齐文件；已有且内容不同的导出不会被覆盖。
+- Choose an answer, mark a question for review, and optionally add confidence and a note.
+- Each change is sent to the local server. The page says Saved only after the server confirms it.
+- A failed save can be retried. Refreshing loses changes that have not been saved.
+- If two tabs edit at once, the older version cannot overwrite the newer one.
+- You cannot submit while a save is unfinished. Unanswered questions are mentioned before submit.
+- After submit, answers are locked. Submitting again does not create another record.
+- The export is a JSON answer file and a Markdown summary. If export fails, submit again or reopen the submitted attempt to fill in the files. An existing export with different content is not overwritten.
 
-## 数据与隐私
+## Data and privacy
 
-记录只在你指定的本机目录里，不上传。文件不加密，只受当前电脑用户的文件权限保护，不适合作为多人共用电脑上的保密或防作弊系统。
+Records stay in the local folder you choose. They are not uploaded. Files are not encrypted. They are protected only by the current computer user's file permissions, so this is not a confidential or anti-cheating system for a shared computer.
 
-考试过程中，网页和公共接口不包含标准答案。交卷后的页面会显示对错、正确答案和成绩。导出的答卷包含标准答案、你的选择和备注，请不要把 `records/` 提交到 Git 或发给不需要这些内容的人。
+During the exam, the page and public API do not include answer keys. After submit, the page shows right and wrong answers, the correct choice, and the score. The exported files include the answer key, your choices, and notes. Do not commit `records/` or send those files to someone who should not have them.
 
-时间以可比较的 UTC 时间保存，文件名使用运行服务的电脑的本地时间。请不要在作答过程中修改系统时钟。
+Times are stored as comparable UTC timestamps. File names use the local time of the computer running the server. Do not change the system clock during an attempt.
 
-## 检查
+## Check
 
 ```bash
 python3 -m unittest test_server.py -v
 ```
 
-## 许可证
+## License
 
-MIT。见 `LICENSE`。
+MIT. See `LICENSE`.

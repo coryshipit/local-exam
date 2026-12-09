@@ -1,0 +1,20 @@
+{
+  "title": "Practice quiz",
+  "questions": [
+    {
+      "stem": "What is 2 + 3?",
+      "options": ["4", "5", "6", "7"],
+      "answer": "B"
+    },
+    {
+      "stem": "How many days are in a week?",
+      "options": ["5", "6", "7", "8"],
+      "answer": "C"
+    },
+    {
+      "stem": "Which number is the largest?",
+      "options": ["2", "9", "3", "1"],
+      "answer": "B"
+    }
+  ]
+}
